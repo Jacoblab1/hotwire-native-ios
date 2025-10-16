@@ -41,7 +41,14 @@ open class HotwireTabBarController: UITabBarController, NavigationHandler {
         viewControllers = tabs.map {
             setupViewControllerForTab($0, navigatorDelegate: navigatorDelegate)
         }
-        activeNavigator.start()
+
+        if Hotwire.config.lazyLoadTabs {
+            activeNavigator.start()
+        } else {
+            navigatorsByTab.forEach { tab, navigator in
+                navigator.route(tab.url)
+            }
+        }
     }
 
     // MARK: NavigationHandler
