@@ -125,8 +125,24 @@ class NavigationHierarchyController {
             } else {
                 modalNavigationController.setViewControllers([controller], animated: proposal.animated)
                 modalNavigationController.setModalPresentationStyle(via: proposal)
-                navigationController.present(modalNavigationController, animated: proposal.animated)
+                presentModal(animated: proposal.animated)
             }
+        }
+    }
+
+    /// Presents the modal navigation controller, deferring the presentation
+    /// until any in-flight dismissal has finished. Presenting while the modal
+    /// is still being dismissed makes UIKit throw an `NSInvalidArgumentException`
+    /// ("Application tried to present modally a view controller that is
+    /// already being presented"), crashing the app.
+    private func presentModal(animated: Bool) {
+        guard modalNavigationController.isBeingDismissed else {
+            navigationController.present(modalNavigationController, animated: animated)
+            return
+        }
+
+        DispatchQueue.main.async { [weak self] in
+            self?.presentModal(animated: animated)
         }
     }
 
@@ -182,12 +198,12 @@ class NavigationHierarchyController {
             }
             controller.configureModalBehaviour(with: proposal)
 
-            if navigationController.presentedViewController != nil {
+            if isInModalContext {
                 modalNavigationController.replaceLastViewController(with: controller)
             } else {
                 modalNavigationController.setViewControllers([controller], animated: false)
                 modalNavigationController.setModalPresentationStyle(via: proposal)
-                navigationController.present(modalNavigationController, animated: proposal.animated)
+                presentModal(animated: proposal.animated)
             }
         }
     }
