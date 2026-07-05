@@ -187,6 +187,48 @@ final class NavigationHierarchyControllerTests: XCTestCase {
         assertVisited(url: proposal.url, on: .modal)
     }
 
+    func test_modalDismissalInFlight_modal_default_defersPresentingUntilDismissalCompletes() {
+        navigator.route(VisitProposal(path: "/one", context: .modal))
+        XCTAssertEqual(navigationController.presentCallCount, 1)
+
+        simulateModalDismissalInFlight()
+
+        let proposal = VisitProposal(path: "/two", context: .modal)
+        navigator.route(proposal)
+
+        // Presenting now would make UIKit throw ("already being presented").
+        XCTAssertEqual(navigationController.presentCallCount, 1)
+
+        completeModalDismissal()
+        waitForDeferredPresentation()
+
+        XCTAssertEqual(navigationController.presentCallCount, 2)
+        XCTAssertIdentical(navigationController.presentedViewController, modalNavigationController)
+        XCTAssertEqual(modalNavigationController.viewControllers.count, 1)
+        assertVisited(url: proposal.url, on: .modal)
+    }
+
+    func test_modalDismissalInFlight_modal_replace_defersPresentingUntilDismissalCompletes() {
+        navigator.route(VisitProposal(path: "/one", context: .modal))
+        XCTAssertEqual(navigationController.presentCallCount, 1)
+
+        simulateModalDismissalInFlight()
+
+        let proposal = VisitProposal(path: "/two", context: .modal, presentation: .replace)
+        navigator.route(proposal)
+
+        // Presenting now would make UIKit throw ("already being presented").
+        XCTAssertEqual(navigationController.presentCallCount, 1)
+
+        completeModalDismissal()
+        waitForDeferredPresentation()
+
+        XCTAssertEqual(navigationController.presentCallCount, 2)
+        XCTAssertIdentical(navigationController.presentedViewController, modalNavigationController)
+        XCTAssertEqual(modalNavigationController.viewControllers.count, 1)
+        assertVisited(url: proposal.url, on: .modal)
+    }
+
     func test_modal_default_default_dismissesModalThenPushesOnMainStack() {
         navigationController.pushViewController(UIViewController(), animated: false)
         XCTAssertEqual(navigationController.viewControllers.count, 1)
@@ -487,6 +529,27 @@ final class NavigationHierarchyControllerTests: XCTestCase {
     private var modalNavigationController: TestableNavigationController!
 
     private let window = UIWindow()
+
+    /// Simulate a modal dismissal that has started but not yet finished:
+    /// the modal is still attached to the presentation (`presentedViewController`
+    /// is non-nil) while `isBeingDismissed` reports true.
+    private func simulateModalDismissalInFlight() {
+        navigationController.dismiss(animated: false)
+        navigationController.presentedViewController = modalNavigationController
+        modalNavigationController.isBeingDismissedOverride = true
+    }
+
+    private func completeModalDismissal() {
+        navigationController.presentedViewController = nil
+        modalNavigationController.isBeingDismissedOverride = false
+    }
+
+    private func waitForDeferredPresentation() {
+        let deadline = Date().addingTimeInterval(2)
+        while navigationController.presentCallCount < 2, Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+    }
 
     // Simulate a "real" app so presenting view controllers works under test.
     private func loadNavigationControllerInWindow() {

@@ -5,9 +5,19 @@ import UIKit
 /// Ensures `viewControllers` is updated synchronously.
 /// Manages `presentedViewController` directly because it isn't updated on the same thread.
 class TestableNavigationController: HotwireNavigationController {
+    /// Simulate an in-flight dismissal, which UIKit only reports mid-animation.
+    var isBeingDismissedOverride: Bool?
+
+    /// Number of times `present(_:animated:completion:)` was called.
+    private(set) var presentCallCount = 0
+
     override var presentedViewController: UIViewController? {
         get { _presentedViewController }
         set { _presentedViewController = newValue }
+    }
+
+    override var isBeingDismissed: Bool {
+        isBeingDismissedOverride ?? super.isBeingDismissed
     }
 
     override func pushViewController(_ viewController: UIViewController, animated: Bool) {
@@ -27,6 +37,7 @@ class TestableNavigationController: HotwireNavigationController {
     }
 
     override func present(_ viewControllerToPresent: UIViewController, animated flag: Bool, completion: (() -> Void)? = nil) {
+        presentCallCount += 1
         _presentedViewController = viewControllerToPresent
         super.present(viewControllerToPresent, animated: false, completion: completion)
     }
